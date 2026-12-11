@@ -555,7 +555,9 @@ func (s *surface) Occluded() bool { return s.w.state == sizeMinimized || !s.w.Is
 // tellOcclusion sends SurfaceHidden as nothing of the window shows any
 // more, minimized or hidden, and SurfaceShown as some of it does again.
 func (s *surface) tellOcclusion() {
-	if s.w.closed {
+	// DestroyWindow hides the window before WM_DESTROY: that tells
+	// nothing to content going away.
+	if s.w.closed || s.w.destroying {
 		return
 	}
 	out := s.Occluded()
