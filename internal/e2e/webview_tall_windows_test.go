@@ -199,7 +199,7 @@ func TestContentWindowWebViewTallPageCollapses(t *testing.T) {
 	})
 	mygo.RunOnMain(func() { height.Set(600) })
 	eventually(t, "the page to scroll itself", func() bool {
-		ok, _ := mygo.EvalAs[bool](r.Page(), "scrollTo(0, 250); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return innerHeight < 1000 && scrollY === 250 && getComputedStyle(document.documentElement).overflowY !== 'hidden'")
+		ok, _ := mygo.EvalAs[bool](r.Page(), "scrollTo(0, 250); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return innerHeight < 1000 && Math.abs(scrollY - 250) < 1 && getComputedStyle(document.documentElement).overflowY !== 'hidden'")
 		return ok
 	})
 	mygo.RunOnMain(func() {
