@@ -153,8 +153,27 @@ func TestFilePromiseWriteTo(t *testing.T) {
 		_, err := io.WriteString(w, "payload")
 		return err
 	}})
-	if err := p.WriteTo(path); err != nil {
-		t.Fatal(err)
+	marks := 0
+	refused := errors.New("mark refused")
+	p.Mark = func(string) error { return refused }
+	if err := p.WriteTo(path); !errors.Is(err, refused) {
+		t.Errorf("a file that can't be marked: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("published without its mark: %v", err)
+	}
+	p.Mark = func(staged string) error {
+		marks++
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("published before the mark: %v", err)
+		}
+		if b, err := os.ReadFile(staged); err != nil || string(b) != "payload" {
+			t.Errorf("marked %q, %v", b, err)
+		}
+		return nil
+	}
+	if err := p.WriteTo(path); err != nil || marks != 1 {
+		t.Fatalf("%v after %d marks", err, marks)
 	}
 	want, err := os.Stat(plain)
 	if err != nil {
@@ -220,17 +239,28 @@ func TestFilePromiseExclusiveCopy(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := copyPromise(ctx, src, dst); !errors.Is(err, context.Canceled) {
+	if err := copyPromise(ctx, src, dst, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled copy: %v", err)
 	}
-	if err := copyPromise(t.Context(), src, dst); err != nil {
+	var marked []string
+	mark := func(path string) error {
+		if b, err := os.ReadFile(path); err != nil || len(b) != 0 {
+			t.Errorf("marked with contents %q, %v", b, err)
+		}
+		marked = append(marked, path)
+		return nil
+	}
+	if err := copyPromise(t.Context(), src, dst, mark); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(src, []byte("second"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := copyPromise(t.Context(), src, dst); !errors.Is(err, os.ErrExist) {
+	if err := copyPromise(t.Context(), src, dst, mark); !errors.Is(err, os.ErrExist) {
 		t.Errorf("copy over an existing file: %v", err)
+	}
+	if len(marked) != 1 || marked[0] != dst {
+		t.Errorf("marked %q, want only the new copy", marked)
 	}
 	if b, err := os.ReadFile(dst); err != nil || string(b) != "first" {
 		t.Errorf("destination = %q, %v", b, err)

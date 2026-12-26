@@ -3209,7 +3209,10 @@ saves to a private directory on the destination volume, then a hard link
 publishes the completed file without replacing an existing name. On
 volumes without hard links, such as exFAT, an exclusive copy does this
 in two steps. Cleanup never unlinks the public name, even if the copy
-fails. Windows streams a temporary file. Cancellation closes the offer to
+fails. Windows streams a temporary file. With `FromInternet`, Windows
+offers `ZoneIdentifier`, from which the Shell writes the file's zone, and
+macOS sets the quarantine properties of the staged file, or of the
+exclusive copy before its contents. Cancellation closes the offer to
 new writes. `OnRelease` waits for the gesture callback, all writers to
 return and staging cleanup. On quit, the main thread
 joins staging and the Windows wakeup. It can leave a blocked writer behind

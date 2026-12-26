@@ -32,7 +32,7 @@ func macDropFiles(mode string) map[string]string {
 // The provider must reply while the destination still holds its claim.
 func TestMacFilePromiseCoordinatedDrop(t *testing.T) {
 	load()
-	for _, mode := range []string{"single", "multiple", "cancel"} {
+	for _, mode := range []string{"single", "multiple", "from internet", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			want := macDropFiles(mode)
@@ -49,6 +49,9 @@ func TestMacFilePromiseCoordinatedDrop(t *testing.T) {
 						_, err := io.WriteString(w, content)
 						return err
 					}})
+					if mode == "from internet" {
+						p.Mark = quarantine
+					}
 					providers = append(providers, newMacFilePromise(p))
 				}
 				if !sendBool(pb, "writeObjects:", uintptr(nsArray(providers...))) {
@@ -85,9 +88,21 @@ func TestMacFilePromiseCoordinatedDrop(t *testing.T) {
 				if err != nil || string(got) != content {
 					t.Errorf("%s = %q, %v; want %q", name, got, err, content)
 				}
+				if got, want := quarantined(filepath.Join(dir, name)), mode == "from internet"; got != want {
+					t.Errorf("%s in quarantine: %t, want %t", name, got, want)
+				}
 			}
 		})
 	}
+}
+
+func quarantined(path string) (found bool) {
+	withPool(func() {
+		var properties id
+		found = sendBool(fileURL(path), "getResourceValue:forKey:error:", uintptr(unsafe.Pointer(&properties)),
+			uintptr(nsString("NSURLQuarantinePropertiesKey")), 0) && properties != 0
+	})
+	return found
 }
 
 func coordinatedPromiseWrite(provider, delegate id, path string) error {

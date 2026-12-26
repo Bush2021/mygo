@@ -89,6 +89,15 @@ that path and in `OnRelease`. Keep the returned function with the job to
 cancel the whole batch early, even after a drop. `win.CancelDataDrag()`
 only cancels an active gesture and its writes.
 
+Set `FromInternet` when the file comes from someone else, such as an
+attachment of a message. The copy is then marked as a browser's downloads
+are, with the internet zone on Windows and in quarantine on macOS, so the
+system warns before it runs a program. On macOS, MyGo writes the mark, and
+a file that can't be marked is not saved. On Windows, Explorer writes it:
+FAT volumes can't hold it, and other programs that take the file may not
+write it. Such a drag takes one file, as Explorer marks only the first of
+several.
+
 Give `download` the signature `func(context.Context, io.Writer) error`.
 Pass its context to the network request. For a blocking read, arrange
 to interrupt it on cancellation, for example by closing a connection

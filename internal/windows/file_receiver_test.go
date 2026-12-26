@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"unsafe"
@@ -20,7 +21,7 @@ import (
 // Give the Shell's folder drop target the same IDataObject Explorer sees.
 // The Shell chooses which formats to request and copies the streams to disk.
 func TestFilePromiseShellDrop(t *testing.T) {
-	for _, mode := range []string{"single", "multiple", "cancel"} {
+	for _, mode := range []string{"single", "multiple", "from internet", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			runtime.LockOSThread()
 			defer runtime.UnlockOSThread()
@@ -53,7 +54,7 @@ func TestFilePromiseShellDrop(t *testing.T) {
 			thread, _, _ := procGetCurrentThreadId.Call()
 			post := user32.NewProc("PostThreadMessageW")
 			source := &oleDragSource{vtbl: &dragSourceVtbl, refs: 1}
-			data, err := newFileDragData(platform.DragRequest{}, source, files, func() { post.Call(thread, wmAppWake, 0, 0) })
+			data, err := newFileDragData(platform.DragRequest{FromInternet: mode == "from internet"}, source, files, func() { post.Call(thread, wmAppWake, 0, 0) })
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -102,6 +103,14 @@ func TestFilePromiseShellDrop(t *testing.T) {
 				got, err := os.ReadFile(filepath.Join(dir, name))
 				if err != nil || string(got) != content {
 					t.Errorf("%s = %q, %v; want %q", name, got, err, content)
+				}
+				zone, err := os.ReadFile(filepath.Join(dir, name+":Zone.Identifier"))
+				if mode != "from internet" {
+					if !os.IsNotExist(err) {
+						t.Errorf("%s has the zone %q, %v", name, zone, err)
+					}
+				} else if err != nil || !strings.Contains(string(zone), "ZoneId=3") {
+					t.Errorf("%s has the zone %q, %v; want the internet's", name, zone, err)
 				}
 			}
 		})

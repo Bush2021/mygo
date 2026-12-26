@@ -17,6 +17,7 @@ type DragRequest struct {
 	X, Y                      float64
 	Preview                   []byte // premultiplied BGRA, one pixel per DIP
 	Width, Height, HotX, HotY int
+	FromInternet              bool // a promised file: mark the copy as downloaded
 	Done                      func(transfer.Result)
 }
 

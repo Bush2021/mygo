@@ -3,10 +3,13 @@
 package darwin
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+	"unsafe"
 
 	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo/internal/platform"
@@ -54,6 +57,9 @@ func (s *surface) startFileDrag(r platform.DragRequest, files []platform.FilePro
 	withPool(func() {
 		items := make([]id, 0, len(files))
 		for _, file := range files {
+			if r.FromInternet {
+				file.Mark = quarantine
+			}
 			provider := newMacFilePromise(file)
 			if provider == 0 {
 				r.Done(transfer.Result{Err: errors.New("mygo: AppKit failed to create a file promise")})
@@ -96,6 +102,20 @@ func writeMacFilePromise(self id, _ objc.SEL, _ id, url id, handler uintptr) {
 			replyFilePromise(reply, err)
 		})
 	}()
+}
+
+// quarantine marks a file as downloaded by this app, for Gatekeeper.
+func quarantine(path string) (err error) {
+	withPool(func() {
+		properties := send(class("NSDictionary"), "dictionaryWithObject:forKey:",
+			uintptr(nsString("LSQuarantineTypeOtherDownload")), uintptr(nsString("LSQuarantineType")))
+		var nativeErr id
+		if !sendBool(fileURL(path), "setResourceValue:forKey:error:", uintptr(properties),
+			uintptr(nsString("NSURLQuarantinePropertiesKey")), uintptr(unsafe.Pointer(&nativeErr))) {
+			err = fmt.Errorf("mygo: cannot quarantine the file: %w", cmp.Or(nsError(nativeErr), errors.ErrUnsupported))
+		}
+	})
+	return err
 }
 
 func replyFilePromise(handler uintptr, err error) {

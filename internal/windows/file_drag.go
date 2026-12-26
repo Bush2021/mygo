@@ -89,7 +89,8 @@ func newFileDragData(r platform.DragRequest, source *oleDragSource, files []plat
 	groupFormat := uint16(registerClipboardFormat("FileGroupDescriptorW"))
 	contentsFormat := uint16(registerClipboardFormat("FileContents"))
 	loopFormat := uint16(registerClipboardFormat("InShellDragLoop"))
-	if groupFormat == 0 || contentsFormat == 0 || loopFormat == 0 {
+	zoneFormat := uint16(registerClipboardFormat("ZoneIdentifier")) // CFSTR_ZONEIDENTIFIER
+	if groupFormat == 0 || contentsFormat == 0 || loopFormat == 0 || zoneFormat == 0 {
 		return 0, fmt.Errorf("mygo: cannot register Windows file drag formats")
 	}
 	dropOnce.Do(initDropTarget)
@@ -102,6 +103,14 @@ func newFileDragData(r platform.DragRequest, source *oleDragSource, files []plat
 			return make([]byte, 4), nil
 		}
 		return []byte{1, 0, 0, 0}, nil
+	}
+	if r.FromInternet {
+		// The Shell writes the zone to the first file's Zone.Identifier
+		// stream, and to no other's.
+		d.formats = append(d.formats, zoneFormat)
+		d.providers[zoneFormat] = func() ([]byte, error) {
+			return []byte{3, 0, 0, 0}, nil // URLZONE_INTERNET
+		}
 	}
 	offer := &fileOffer{data: data, source: source, wake: wake, openStream: openStream}
 	for _, file := range files {

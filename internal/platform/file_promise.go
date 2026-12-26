@@ -21,8 +21,11 @@ type FilePromise struct {
 	Name    string
 	Size    int64
 	Release func()
-	batch   *FileStaging
-	write   func(context.Context, io.Writer) error
+	// Mark, if set, marks a file WriteTo makes, before it has its public
+	// name or, on a volume without hard links, its contents.
+	Mark  func(path string) error
+	batch *FileStaging
+	write func(context.Context, io.Writer) error
 }
 
 // FileStaging owns one drag. The native providers can outlive the gesture,
@@ -173,10 +176,15 @@ func (p FilePromise) WriteTo(path string) error {
 	if err := p.fill(f); err != nil {
 		return err
 	}
+	if p.Mark != nil {
+		if err := p.Mark(staged); err != nil {
+			return err
+		}
+	}
 	// Link creates the final name atomically and fails if it exists.
 	err = os.Link(staged, path)
 	if errors.Is(err, errors.ErrUnsupported) || errors.Is(err, os.ErrPermission) {
-		return copyPromise(p.batch.ctx, staged, path)
+		return copyPromise(p.batch.ctx, staged, path, p.Mark)
 	}
 	return err
 }
@@ -184,7 +192,7 @@ func (p FilePromise) WriteTo(path string) error {
 // Volumes such as exFAT lack hard links. Copy the finished file into an
 // exclusive destination. On a copy error the name may already belong to
 // another file, so leave it to the receiver.
-func copyPromise(ctx context.Context, staged, path string) error {
+func copyPromise(ctx context.Context, staged, path string, mark func(string) error) error {
 	src, err := os.Open(staged)
 	if err != nil {
 		return err
@@ -196,6 +204,11 @@ func copyPromise(ctx context.Context, staged, path string) error {
 	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	if err != nil {
 		return err
+	}
+	if mark != nil {
+		if err := mark(path); err != nil {
+			return errors.Join(err, dst.Close())
+		}
 	}
 	stop := context.AfterFunc(ctx, func() { src.Close() })
 	defer stop()

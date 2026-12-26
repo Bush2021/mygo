@@ -17,6 +17,13 @@ type FileDragOptions struct {
 	// Preview and Hotspot are as in [DragOptions].
 	Preview image.Image
 	Hotspot image.Point
+	// FromInternet marks the copy as downloaded, for a file that comes
+	// from someone else, so that the system warns before it runs a
+	// program. On macOS a file that can't be marked is not saved. On
+	// Windows the mark is Explorer's to write: FAT volumes can't hold it,
+	// and other programs may not write it. The drag takes one file, as
+	// Explorer marks only the first of several.
+	FromInternet bool
 	// Done runs once on the main thread when the gesture ends.
 	Done func(DragResult)
 	// OnRelease runs once on the main thread after Done, when no more
@@ -42,6 +49,9 @@ func StartFileDrag(ctx context.Context, w *Window, files []transfer.FilePromise,
 	}
 	if len(files) == 0 {
 		return errors.New("mygo: a file drag needs at least one file")
+	}
+	if options.FromInternet && len(files) > 1 {
+		return errors.New("mygo: a file drag from the internet takes one file")
 	}
 	for _, file := range files {
 		name := file.Name
@@ -94,7 +104,7 @@ func StartFileDrag(ctx context.Context, w *Window, files []transfer.FilePromise,
 		req := platform.DragRequest{
 			Operations: transfer.Copy, X: -1, Y: -1,
 			Preview: pix, Width: width, Height: height,
-			HotX: options.Hotspot.X, HotY: options.Hotspot.Y, Done: src.finish,
+			HotX: options.Hotspot.X, HotY: options.Hotspot.Y, FromInternet: options.FromInternet, Done: src.finish,
 		}
 		activeDataDrag = src
 		postMain(func() {

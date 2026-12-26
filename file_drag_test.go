@@ -36,6 +36,7 @@ func TestFileDragValidation(t *testing.T) {
 		reject([]transfer.FilePromise{{Name: name, Write: write}}, FileDragOptions{})
 	}
 	files := []transfer.FilePromise{{Name: "记录.txt", Write: write}}
+	reject(append(files, files...), FileDragOptions{FromInternet: true})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if err := StartFileDrag(ctx, w, files, FileDragOptions{}); !errors.Is(err, context.Canceled) {
@@ -133,6 +134,7 @@ func TestFileDragLifecycle(t *testing.T) {
 			t.Errorf("canceled drag started or completed incorrectly: %v, %+v", files, results)
 		}
 	})
+	opts.FromInternet = true
 	if err := StartFileDrag(t.Context(), w, files, opts); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +145,7 @@ func TestFileDragLifecycle(t *testing.T) {
 	onMain(func() {
 		r := surface.DataDrag()
 		files := offered()
-		if r == nil || r.Operations != transfer.Copy || len(files) != 1 || files[0].Name != "original" {
+		if r == nil || r.Operations != transfer.Copy || !r.FromInternet || len(files) != 1 || files[0].Name != "original" {
 			t.Errorf("request %+v, files %+v", r, files)
 			return
 		}
